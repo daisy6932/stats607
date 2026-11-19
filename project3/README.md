@@ -48,9 +48,6 @@ individual trials and the Python and package versions. The performance figure
 can also be rebuilt from those files with
 `.venv/bin/python plot_performance.py results/comparison`.
 
-The frozen Project 2 modules under `baseline/src/` are also runtime
-dependencies: the optimized engine reuses the seed construction and design
-configuration helpers, and both engines use the same analysis and scientific
-figure modules. Regression tests compare against the original BH implementation.
-The baseline study configuration and Table 2 reference are kept alongside those
-modules.
+`baseline/src/` holds the unchanged Project 2 code. The optimized engine reuses
+its seeding and configuration helpers, and both engines share its analysis
+and figure code.

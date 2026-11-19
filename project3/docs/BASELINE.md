@@ -69,8 +69,8 @@ exceptions in simulation. The all-null conditions yielded 6,000
 undefined power rows in the full study and 180 in the stress case:
 power has no denominator when there are no alternatives. These are
 expected missing values. Each full run logged 14 Pyparsing deprecation
-warnings while importing Matplotlib for figures; those are library
-API warnings, not numerical failures. The simulation and analysis
+warnings from Matplotlib’s Pyparsing dependency while importing the figure
+modules. The simulation and analysis
 subprocesses emitted no warnings. [Stability log](../results/baseline/stability.json).
 
 Run `make baseline` from `project3/` to repeat these measurements.

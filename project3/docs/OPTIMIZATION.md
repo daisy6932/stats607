@@ -7,11 +7,8 @@ CSV formatting, gzip compression and writing still took about 1.6 seconds
 per run. Those costs, plus imports and the unchanged analysis and figures,
 explain why the whole workflow improved less than the computation.
 
-Both timing experiments used medians of three runs per version on the same
-macOS ARM64 machine and Python environment. Full-workflow trials used separate
-subprocesses and fresh output directories. The phase experiment measured the
-in-memory call and then timed writing that result to a compressed CSV; its
-computation timing excludes imports and file output.
+Times are medians of three runs on the same Mac; the compute timing
+excludes imports and file output.
 [Whole-workflow timings](../results/comparison/benchmark.json) ·
 [Compute and write timings](../results/comparison/phases.json) ·
 [Performance figure](../results/comparison/performance.png)
@@ -44,16 +41,16 @@ A prefix sum of the ordered null labels gives the false rejection count at
 each selected rank. The fixed-alpha counts are broadcast over gamma when
 building the result table. This takes the number of dataset sorts from
 80,000 to 20,000. Across the paired profiles, cumulative NumPy argsort time
-fell from 1.354 to 0.595 seconds (including any sorts outside BH).
+fell from 1.354 to 0.595 seconds.
 The sort term changes from `O(R G m log m)` to `O(R m log m)`; scanning the
 levels still takes `O(R G m)`. The prefix table uses extra temporary memory
 but avoids rebuilding and summing rejection masks for every BH level.
 
 The cost is readability:
 `bh_counts` works with row sorting, prefix counts and rank-indexed lookups,
-whereas the original `bh` returns a simple rejection mask. Handling a zero
-selected rank and aligning the null prefix with that rank require particular
-care. Keeping the frozen baseline also means maintaining two BH
+whereas the original `bh` returns a simple rejection mask. A zero
+selected rank must index the padded zero count, while rank k indexes the
+first k ordered null labels. These lookups are easy to get off by one. Keeping the frozen baseline also means maintaining two BH
 implementations with the same semantics. The exact row comparisons and
 tied-p-value tests make mismatches visible when the optimized code changes.
 
@@ -85,9 +82,8 @@ in that function. The broadcast arrays have replicate, cutoff and test axes,
 and the output table keeps the original replicate, cutoff and method order.
 The extra working arrays scale with `O(B (G+1) m)` per worker for block size
 `B`. Limiting the block size keeps temporary storage from growing with the
-entire study. The two optimizations interact, so I use the sort and survival
-function profile entries to show their specific effects rather than summing
-them as separate wall-time gains.
+entire study. The sort and survival function profile entries show where each
+optimization reduced computation.
 
 ## Split scenarios across processes
 
@@ -107,7 +103,7 @@ with two, and 1.11 s with four (1.28× over optimized serial). The
 and transfer of the result tables. They exclude gzip and plots. The speedup
 is modest because each task is already short and each process needs its own
 imports and memory. I kept serial as the default and exposed the process
-version with `make parallel WORKERS=4`.
+version with `make parallel WORKERS=2`.
 
 ## Scaling and correctness
 
@@ -115,17 +111,13 @@ The [log-log comparison](../results/comparison/performance.png) varies the
 number of tests from 250 to 8,000. The optimized version was faster at all
 six measured sizes. At 1,000 tests, the median in-memory times were 0.068 s
 and 0.030 s; at 8,000 they were 0.556 s and 0.233 s. The slopes
-in the figure are 1.13 (baseline) and 1.01 (optimized), fitted only to
-m = 2,000, 4,000 and 8,000. All six measured sizes remain visible, but
-the dashed fits cover only those three large sizes. Small datasets have
+in the figure are 1.13 (baseline; 1.16 in the separate baseline run)
+and 1.01 (optimized), fitted to m = 2,000, 4,000 and 8,000. Small datasets have
 a larger contribution from fixed overhead, which bends the full-range
-curve. A three-point fit over this finite range is a scaling diagnostic,
-not a proof of asymptotic complexity. With the number of gamma values
+curve. The three-point fit is sensitive to timing noise. With the number of gamma values
 fixed, both engines still have the same asymptotic order in m.
 
-The paired cProfile runs show 4.846 versus 1.704 seconds (2.84×) with
-profiling enabled. These instrumented times are separate from the
-unprofiled compute and complete-workflow timings reported above.
+With cProfile enabled, the run took 4.846 versus 1.704 seconds.
 
 The full-study regression matches every value in the 120,000 rows exactly.
 Tests also compare summary tables, process ordering, tied p-values,
@@ -156,5 +148,4 @@ despite adding process startup, data transfer and separate copies of the
 working arrays. Two workers saved only about 0.06 seconds. For this study,
 that is a small return for the extra deployment and debugging burden, so
 serial remains the default. Parallel execution would be worth reconsidering
-if scenarios were larger or more expensive. It does not replace the
-simpler gains from eliminating repeated work.
+if scenarios were larger or more expensive.
