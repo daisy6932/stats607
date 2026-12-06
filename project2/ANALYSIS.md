@@ -4,7 +4,7 @@
 
 This study reproduces the main Table 2 pattern using 1000 replicates per condition. Fixed-region power is approximately 0.372 for gamma=0.01 and 0.138 for gamma=0.001, consistent with the normal-distribution calculation. BH power generally increases with the null proportion. Original rounded values and all reproduction differences are retained in `results/table2_comparison.csv`.
 
-The largest surprise was the BH result at pi0=0.8 and gamma=0.001. Table 2 reports BH power of 0.129; my main run gives 0.1127 (MCSE 0.0009). A follow-up with seed 6072027 and 10,000 replicates per design gave 0.11347 with fixed counts and 0.11334 with random labels (MCSE 0.00027 and 0.00028). The gap persisted under both designs. I return to that discrepancy below. The follow-up uses [config/followup.json](config/followup.json).
+The largest surprise was the BH result at pi0=0.8 and gamma=0.001. Table 2 reports BH power of 0.129; my main run gives 0.1127 (MCSE 0.0009). A follow-up with seed 6072027 and 10,000 replicates per design gave 0.11347 with fixed counts and 0.11334 with random labels (MCSE 0.00027 and 0.00028). The gap persisted under both designs. I return to that discrepancy below. The follow-up uses [config/followup.json](config/followup.json); its [power estimates and intervals](results/followup_power.csv) are saved together.
 
 ## Neutrality and what the figures reveal
 
@@ -12,7 +12,7 @@ Storey feeds the estimated FDR for a fixed rejection region into BH on the same 
 
 The design is favorable to tail-based null-proportion estimation: independent tests, uniform null p-values, and a common, fairly strong positive normal alternative. Table 2 compares against the original BH procedure. The adaptive method of [Benjamini and Hochberg (2000)](https://doi.org/10.3102/10769986025001060) would offer another comparison because it also estimates the number of true nulls. Dependence, weak or heterogeneous signals, two-sided tests, and invalid null p-values are absent. Those omissions matter in genomics, where correlated measurements and varied effect sizes are common.
 
-The new power plot reproduces the paper's Figure 1 concept while overlaying original points and Monte Carlo intervals. The bias diagnostic exposes residual contamination of large p-values by alternatives. At pi0=0.1, the estimated null proportion is about 0.041 too high despite close agreement with the original table. The empirical-FDR plot makes unequal error rates visible, which a power-only display cannot show.
+The new power plot reproduces the paper's Figure 1 concept while overlaying original points and Monte Carlo intervals. The bias diagnostic exposes residual contamination of large p-values by alternatives. At pi0=0.1, the estimated null proportion is about 0.041 too high despite close agreement with the original table. The empirical-FDR plot makes unequal error rates visible, which a power-only display cannot show. The iid-minus-fixed power differences are small; this label change leaves the disputed BH result unresolved. That check does not address correlated tests or weaker signals.
 
 ## Confidence, implementation and next steps
 

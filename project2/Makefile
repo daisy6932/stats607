@@ -6,7 +6,7 @@ ENV_READY := $(VENV)/.dependencies-ready
 CONFIG ?= config/study.json
 OUTPUT ?= results
 
-.PHONY: setup all simulate analyze figures clean test smoke
+.PHONY: setup all simulate analyze figures clean test smoke followup
 
 setup: $(ENV_READY)
 
@@ -34,6 +34,11 @@ test: $(ENV_READY)
 
 smoke:
 	$(MAKE) all CONFIG=config/smoke.json OUTPUT=tmp/smoke
+
+followup: $(ENV_READY)
+	$(PYTHON) -m src.simulation --config config/followup.json --output tmp/followup
+	$(PYTHON) -m src.analyze --output tmp/followup
+	$(PYTHON) -m src.followup
 
 clean:
 	rm -rf results/raw results/figures tmp/smoke tmp/followup

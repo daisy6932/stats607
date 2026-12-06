@@ -41,11 +41,11 @@ Clean runs passed on macOS ARM64 with Python 3.11.18 and 3.15.2. A full study ru
 To rerun the 10,000-replicate check at `pi0=0.8` and `gamma=0.001`:
 
 ```bash
-make analyze CONFIG=config/followup.json OUTPUT=tmp/followup
+make followup
 ```
 
-The BH power and Monte Carlo standard errors are in `tmp/followup/summary.csv`
-(rows with `method=bh_estimated` and `metric=power`).
+The two BH power estimates, Monte Carlo standard errors and intervals are in
+[`results/followup_power.csv`](results/followup_power.csv).
 
 ## Outputs
 

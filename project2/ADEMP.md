@@ -17,7 +17,7 @@ Section 5 sets the fraction of nulls to pi0; the errata specify iid Bernoulli hy
 
 ## D — Data-generating mechanisms
 
-Each replicate contains m=1000 independent statistics. Null statistics are N(0,1); alternatives are N(2,1). Compute one-sided p=normal survival function(Z). The primary design has m0=round(m*pi0) nulls and m1=m-m0 alternatives, in a fixed order (all methods are permutation invariant). The sensitivity design independently labels each test null with probability pi0. No estimated parameters from the generated sample enter p-value computation.
+Each replicate contains `m=1000` independent statistics. Null statistics are `N(0,1)`; alternatives are `N(2,1)`. Compute one-sided `p=normal survival function(Z)`. The primary design has `m0=round(m*pi0)` nulls and `m1=m-m0` alternatives, in a fixed order (all methods are permutation invariant). The sensitivity design independently labels each test null with probability pi0. No estimated parameters from the generated sample enter p-value computation.
 
 Use 1000 independent replicates per condition, as in Section 5, lambda=0.5, and gamma in {0.01,0.001}. The two gamma analyses share the same dataset within each pi0/mode/replicate to improve paired comparisons. Draws for distinct pi0/mode groups are independent. Seed 6072026; NumPy PCG64 via SeedSequence([seed, mode_code, round(1000*pi0), replicate]), where fixed=0 and iid=1. Each replicate is independently regenerable; reordering conditions or extending replication counts does not alter existing draws.
 
@@ -43,21 +43,77 @@ The executable config is `config/study.json`; analysis exports one explicit row 
 
 ## E — Estimands / targets
 
-- pi0: population null proportion; equal to the actual proportion only in fixed-count designs.
-- Power: probability of rejecting a false null. Its analytic fixed-region target is b=SF(ISF(gamma)-2).
-- FDR: E[V/max(R,1)], with V false rejections and R total rejections.
-- pFDR: E[V/R | R>0], kept distinct from FDR. Empirically average FDP only over replicates with rejections.
-- Fixed-count exact FDR: m0*gamma times the integral from 0 to 1 of (1-gamma+gamma*t)^(m0-1)*(1-b+b*t)^m1 dt (zero if m0=0). Pr(R>0)=1-(1-gamma)^m0*(1-b)^m1; pFDR=FDR/Pr(R>0).
-- For iid labels, q=pi0*gamma+(1-pi0)*b; pFDR=pi0*gamma/q and FDR=pFDR*[1-(1-q)^m]. Analytic targets validate the simulation; they are never given to either method.
+The target null proportion is $`\pi_0`$. Fixed-region power has the analytic value
+
+```math
+b(\gamma)=\overline{\Phi}\!\left(\Phi^{-1}(1-\gamma)-2\right).
+```
+
+Here $`V`$ is the number of false rejections and $`R`$ is the number of rejections:
+
+```math
+\mathrm{FDR}=\mathbb{E}\!\left[\frac{V}{\max(R,1)}\right],
+\qquad
+\mathrm{pFDR}=\mathbb{E}\!\left[\frac{V}{R}\,\middle|\,R>0\right].
+```
+
+With fixed counts $`m_0`$ and $`m_1=m-m_0`$, the exact FDR is
+
+```math
+\mathrm{FDR}(\gamma)=m_0\gamma\int_0^1
+(1-\gamma+\gamma t)^{m_0-1}(1-b(\gamma)+b(\gamma)t)^{m_1}\,dt.
+```
+
+It is zero when $`m_0=0`$. The probability of any rejection is
+$`1-(1-\gamma)^{m_0}(1-b(\gamma))^{m_1}`$, and pFDR is FDR divided by that probability.
+
+For iid labels, let $`q=\pi_0\gamma+(1-\pi_0)b(\gamma)`$. Then
+
+```math
+\mathrm{pFDR}(\gamma)=\frac{\pi_0\gamma}{q},
+\qquad
+\mathrm{FDR}(\gamma)=\frac{\pi_0\gamma}{q}\left[1-(1-q)^m\right].
+```
+
+These analytic targets provide checks on the simulation.
 
 ## M — Methods
 
-1. **Storey fixed region:** reject p<=gamma. W=#{p>lambda}; retain the untruncated diagnostic W/[m*(1-lambda)] and use pi0_hat=min(1,W/[m*(1-lambda)]) in the estimator, following the erratum's constraint. Estimate FDR=min(1,pi0_hat*m*gamma/max(R,1)); estimate pFDR by additionally dividing the uncapped FDR expression by 1-(1-gamma)^m and then capping at one.
-2. **BH at estimated level (paper comparison):** on the same replicate set alpha to the Storey FDR estimate for that replicate. Sort p values; k=max{i:p_(i)<=alpha*i/m}; reject through k, or none if the set is empty. Define cutoff as largest rejected observed p, or zero. This convention might differ from Table 2's undocumented cutoff convention.
-3. **BH at fixed 0.05 (extension):** same step-up rule with a prespecified level. The fixed level provides a comparison with the replicate-specific BH level used in the paper.
+**Storey fixed region:** reject p-values at or below $`\gamma`$. Let
+$`W=\#\{i:p_i>\lambda\}`$ and $`R=\#\{i:p_i\le\gamma\}`$. Retain the raw
+null-fraction estimate for diagnostics; the estimator uses the capped value:
+
+```math
+\widehat{\pi}_{0,\mathrm{raw}}=\frac{W}{m(1-\lambda)},
+\qquad
+\widehat{\pi}_0=\min\left(1,\widehat{\pi}_{0,\mathrm{raw}}\right).
+```
+
+The FDR and pFDR estimates are
+
+```math
+\widehat{\mathrm{FDR}}=\min\left(1,\frac{\widehat{\pi}_0m\gamma}{\max(R,1)}\right),
+\qquad
+\widehat{\mathrm{pFDR}}=\min\left(1,
+\frac{\widehat{\pi}_0m\gamma}{\max(R,1)[1-(1-\gamma)^m]}\right).
+```
+
+**BH at estimated level (paper comparison):** use the Storey FDR estimate
+from the same replicate as $`\alpha`$. For ordered p-values, select
+
+```math
+k=\max\{i:p_{(i)}\le\alpha i/m\},
+```
+
+and reject through rank $`k`$. An empty qualifying set gives no rejections.
+Record the largest rejected observed p-value as the cutoff, or zero when
+nothing is rejected. The paper does not specify its cutoff convention.
+
+**BH at fixed 0.05 (extension):** apply the same step-up rule with
+$`\alpha=0.05`$ as a comparison with the replicate-specific levels.
 
 ## P — Performance measures and reporting
 
 The analysis averages replicate-level power and FDP, with pFDR calculated among replicates with at least one rejection. Monte Carlo standard errors use the sample standard deviation divided by the square root of the valid replicate count. Pointwise 95% intervals use the mean ± 1.96 MCSE. Power differences use paired replicates. Estimator bias and RMSE use the analytic targets.
 
-The power figure overlays published Table 2 values. The diagnostics show bias in the estimated null fraction and FDR. Two additional figures show empirical FDR and sensitivity to label assignment.
+The power figure overlays published Table 2 values. The diagnostics show bias in the estimated null fraction and FDR. Two additional figures show empirical FDR and iid-minus-fixed power differences. The latter use independent-stream MCSEs, computed as the square root of the sum of the two mean variances.

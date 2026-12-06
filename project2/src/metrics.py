@@ -51,6 +51,7 @@ def analytic_targets(num_tests, pi0, gamma, effect, mode):
         if num_nulls:
 
             def integrand(integration_point):
+                """Evaluate the binomial generating-function integral for exact FDR."""
                 return np.exp(
                     (num_nulls - 1) * np.log1p(-gamma * (1 - integration_point))
                     + num_alternatives * np.log1p(-power * (1 - integration_point))
