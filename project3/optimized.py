@@ -56,78 +56,97 @@ def bh_counts(pvalues, is_null, levels):
     return last_rank, false_counts, np.where(last_rank > 0, cutoffs, 0.0)
 
 
+def stack_method_values(storey_values, bh_values):
+    """Stack Storey, estimated-level BH and fixed-alpha BH on the method axis.
+
+    BH has one column per gamma followed by one fixed-alpha column per dataset.
+    The fixed-alpha value applies at every gamma in that dataset.
+    """
+    bh_at_estimated_fdr = bh_values[:, :-1]
+    bh_at_fixed_alpha = bh_values[:, -1:]
+    return np.stack(
+        np.broadcast_arrays(storey_values, bh_at_estimated_fdr, bh_at_fixed_alpha),
+        axis=-1,
+    )
+
+
+def batch_result_frame(config, mode, pi0, role, replicates, metrics):
+    """Build one row per replicate, gamma and method, in that order.
+
+    Each metric has broadcastable axes for replicate, gamma and method.
+    Singleton axes repeat an estimate across the rows that share it.
+    """
+    gammas = np.asarray(config["gammas"])
+    row_grid = (len(replicates), len(gammas), len(METHODS))
+
+    def as_column(values):
+        """Expand values over the row grid and flatten with method varying fastest."""
+        return np.broadcast_to(values, row_grid).ravel()
+
+    columns = {
+        "mode": mode,
+        "role": role,
+        "pi0": pi0,
+        "gamma": as_column(gammas[:, None]),
+        "replicate": as_column(np.asarray(replicates)[:, None, None]),
+        "seed": config["seed"],
+        "m": config["m"],
+        "effect": config["effect"],
+        "lambda": config["lambda"],
+        "method": as_column(METHODS),
+    }
+    columns.update({name: as_column(values) for name, values in metrics.items()})
+    return pd.DataFrame(columns)
+
+
 def evaluate_batch(config, mode, pi0, role, replicates):
-    """Evaluate three methods at every cutoff and pack rows in Project 2 order."""
+    """Evaluate all thresholds on the same p-values for each replicate.
+
+    Return one row per replicate, gamma and method. BH uses each gamma's
+    estimated FDR and a fixed alpha shared across gammas.
+    """
     pvalues, is_null = generate_batch(config, mode, pi0, replicates)
     num_tests = config["m"]
     gammas = np.asarray(config["gammas"])
-    num_gammas = len(gammas)
-    batch_rows = len(replicates)
     lambda_threshold = config["lambda"]
 
-    fixed_mask = pvalues[:, None, :] <= gammas[None, :, None]
-    fixed_counts = fixed_mask.sum(axis=2)
-    fixed_false = (fixed_mask & is_null[:, None, :]).sum(axis=2)
+    storey_mask = pvalues[:, None, :] <= gammas[None, :, None]
+    storey_rejections = storey_mask.sum(axis=2)
+    storey_false_rejections = (storey_mask & is_null[:, None, :]).sum(axis=2)
     pi0_raw = (pvalues > lambda_threshold).sum(axis=1) / (
         num_tests * (1 - lambda_threshold)
     )
     pi0_hat = np.minimum(1.0, pi0_raw)
-    fdr_raw = pi0_hat[:, None] * num_tests * gammas / np.maximum(fixed_counts, 1)
+    fdr_raw = pi0_hat[:, None] * num_tests * gammas / np.maximum(storey_rejections, 1)
     fdr_hat = np.minimum(1.0, fdr_raw)
     probability_bound = -np.expm1(num_tests * np.log1p(-gammas))
     pfdr_hat = np.minimum(1.0, fdr_raw / probability_bound)
 
-    # One sort per dataset, with a single extra level for fixed-alpha BH.
-    levels = np.column_stack((fdr_hat, np.full(batch_rows, config["baseline_alpha"])))
-    bh_total, bh_false, bh_cutoff = bh_counts(pvalues, is_null, levels)
-
-    def method_grid(storey, adaptive, fixed):
-        """Stack the three methods on the last axis, broadcasting fixed BH over gamma."""
-        shape = (batch_rows, num_gammas)
-        return np.stack(
-            [np.broadcast_to(values, shape) for values in (storey, adaptive, fixed)],
-            axis=-1,
-        )
-
-    rejections = method_grid(fixed_counts, bh_total[:, :-1], bh_total[:, -1:])
-    false_rejections = method_grid(fixed_false, bh_false[:, :-1], bh_false[:, -1:])
-    cutoffs = method_grid(gammas, bh_cutoff[:, :-1], bh_cutoff[:, -1:])
-    alphas = method_grid(np.nan, fdr_hat, config["baseline_alpha"])
-    alternatives = (~is_null).sum(axis=1)[:, None, None]
+    fixed_alpha = np.full(len(replicates), config["baseline_alpha"])
+    bh_levels = np.column_stack((fdr_hat, fixed_alpha))
+    bh_rejections, bh_false_rejections, bh_cutoffs = bh_counts(pvalues, is_null, bh_levels)
+    rejections = stack_method_values(storey_rejections, bh_rejections)
+    false_rejections = stack_method_values(storey_false_rejections, bh_false_rejections)
     true_rejections = rejections - false_rejections
+    alternatives = (~is_null).sum(axis=1)[:, None, None]
     power = np.full(rejections.shape, np.nan)
     np.divide(true_rejections, alternatives, out=power, where=alternatives > 0)
 
-    def flatten(values):
-        """Broadcast metadata or metrics to replicate × gamma × method row order."""
-        return np.broadcast_to(values, rejections.shape).ravel()
-
-    return pd.DataFrame(
-        {
-            "mode": mode,
-            "role": role,
-            "pi0": pi0,
-            "gamma": flatten(gammas[:, None]),
-            "replicate": flatten(np.asarray(replicates)[:, None, None]),
-            "seed": config["seed"],
-            "m": num_tests,
-            "effect": config["effect"],
-            "lambda": lambda_threshold,
-            "method": flatten(METHODS),
-            "cutoff": flatten(cutoffs),
-            "alpha": flatten(alphas),
-            "pi0_raw": flatten(pi0_raw[:, None, None]),
-            "pi0_hat": flatten(pi0_hat[:, None, None]),
-            "fdr_hat": flatten(fdr_hat[:, :, None]),
-            "pfdr_hat": flatten(pfdr_hat[:, :, None]),
-            "rejections": flatten(rejections),
-            "false_rejections": flatten(false_rejections),
-            "true_rejections": flatten(true_rejections),
-            "alternatives": flatten(alternatives),
-            "fdp": flatten(false_rejections / np.maximum(rejections, 1)),
-            "power": flatten(power),
-        }
-    )
+    metrics = {
+        "cutoff": stack_method_values(gammas, bh_cutoffs),
+        "alpha": stack_method_values(np.nan, bh_levels),
+        "pi0_raw": pi0_raw[:, None, None],
+        "pi0_hat": pi0_hat[:, None, None],
+        "fdr_hat": fdr_hat[:, :, None],
+        "pfdr_hat": pfdr_hat[:, :, None],
+        "rejections": rejections,
+        "false_rejections": false_rejections,
+        "true_rejections": true_rejections,
+        "alternatives": alternatives,
+        "fdp": false_rejections / np.maximum(rejections, 1),
+        "power": power,
+    }
+    return batch_result_frame(config, mode, pi0, role, replicates, metrics)
 
 
 def run_group(task):

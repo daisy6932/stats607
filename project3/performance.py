@@ -94,14 +94,16 @@ def fit_complexity(measurements, output):
     fitted = {}
     for engine, group in measurements.groupby("engine"):
         medians = group.groupby("m").seconds.median()
-        tail = medians.loc[medians.index >= 2000]
-        if len(tail) < 3:
+        large_size_medians = medians.loc[medians.index >= 2000]
+        if len(large_size_medians) < 3:
             raise ValueError("Complexity fitting needs at least three sizes at m >= 2000")
-        slope, intercept = np.polyfit(np.log(tail.index), np.log(tail), 1)
+        slope, intercept = np.polyfit(
+            np.log(large_size_medians.index), np.log(large_size_medians), 1
+        )
         fitted[engine] = {
             "slope": float(slope),
             "intercept": float(intercept),
-            "sizes": tail.index.tolist(),
+            "sizes": large_size_medians.index.tolist(),
             "full_range_slope": float(
                 np.polyfit(np.log(medians.index), np.log(medians), 1)[0]
             ),
@@ -116,7 +118,11 @@ def fit_complexity(measurements, output):
 
 
 def complexity(engines, config, trials, output):
-    """Measure the same two scenarios per size and fit a log-log slope."""
+    """Time 100 replicates per null proportion (0.2 and 0.8) and configured label mode.
+
+    Each trial times these groups together at one test count. Fit the log-log
+    runtime slope to the median trial time at each of the large test counts.
+    """
     rows = []
     reduced = dict(config, pi0_values=[0.2, 0.8], boundary_pi0=[], replicates=100)
     for size in SIZES:

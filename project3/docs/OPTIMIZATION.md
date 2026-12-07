@@ -7,8 +7,10 @@ CSV formatting, gzip compression and writing still took about 1.6 seconds
 per run. Those costs, plus imports and the unchanged analysis and figures,
 explain why the whole workflow improved less than the computation.
 
-Times are medians of three runs on the same Mac; the compute timing
-excludes imports and file output.
+For each of three runs on the same Mac, I added the simulation, analysis and
+plotting times. Dividing the baseline median total by the optimized median
+total gives the workflow speedup. The compute timings cover the in-memory
+simulation.
 [Whole-workflow timings](../results/comparison/benchmark.json) ·
 [Compute and write timings](../results/comparison/phases.json) ·
 [Performance figure](../results/comparison/performance.png)
@@ -32,8 +34,9 @@ bh_at_fixed_level, baseline_cutoff = bh(pvalues, config["baseline_alpha"])
 After, assemble the estimated levels and fixed alpha, then reuse the ordering:
 
 ```python
-levels = np.column_stack((fdr_hat, np.full(batch_rows, config["baseline_alpha"])))
-bh_total, bh_false, bh_cutoff = bh_counts(pvalues, is_null, levels)
+fixed_alpha = np.full(len(replicates), config["baseline_alpha"])
+bh_levels = np.column_stack((fdr_hat, fixed_alpha))
+bh_rejections, bh_false_rejections, bh_cutoffs = bh_counts(pvalues, is_null, bh_levels)
 ```
 
 In `bh_counts`, one row sort orders both the p-values and the null labels.
@@ -72,8 +75,8 @@ tail transform and the threshold counts:
 
 ```python
 pvalues, is_null = generate_batch(config, mode, pi0, replicates)
-fixed_mask = pvalues[:, None, :] <= gammas[None, :, None]
-fixed_counts = fixed_mask.sum(axis=2)
+storey_mask = pvalues[:, None, :] <= gammas[None, :, None]
+storey_rejections = storey_mask.sum(axis=2)
 ```
 
 `generate_batch` calls `norm.sf(statistics)` once per block. With 64
@@ -98,7 +101,8 @@ groups = list(pool.map(run_group, tasks))
 ```
 
 The full study took a median 1.43 s in memory with one worker, 1.37 s
-with two, and 1.11 s with four (1.28× over optimized serial). The
+with two, and 1.11 s with four. Dividing the one-worker median by the median
+for the chosen worker count gives the parallel speedup (1.28× for four). The
 [worker timings](../results/comparison/parallel.csv) include process startup
 and transfer of the result tables. They exclude gzip and plots. The speedup
 is modest because each task is already short and each process needs its own
